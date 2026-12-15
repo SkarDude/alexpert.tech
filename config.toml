@@ -1,4 +1,4 @@
 baseURL = "https://alexpert.tech/"
-languageCode = "en-us"
+locale = "en-us"
 title = "ALEXpert"
 theme = "UILite"
