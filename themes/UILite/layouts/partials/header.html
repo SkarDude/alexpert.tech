@@ -1,4 +1,4 @@
-{{ $config := .Site.Data.config }}
+{{ $config := hugo.Data.config }}
 
 <!DOCTYPE html>
 <html lang="en-US">
@@ -31,9 +31,9 @@
 	<meta name="author" content="{{ $config.author }}">
 	<meta name="theme-color" content="#000000">
 
-	{{ if .RSSLink }}
-    <link href="{{ .RSSLink }}" rel="alternate" type="application/rss+xml" title="{{ .Site.Title }}" />
-    <link href="{{ .RSSLink }}" rel="feed" type="application/rss+xml" title="{{ .Site.Title }}" />
+	{{ with .OutputFormats.Get "RSS" }}
+    <link href="{{ .Permalink }}" rel="alternate" type="application/rss+xml" title="{{ $.Site.Title }}" />
+    <link href="{{ .Permalink }}" rel="feed" type="application/rss+xml" title="{{ $.Site.Title }}" />
 	{{ end }}
 	
 	{{ partial "seo_schema.html" . }}
