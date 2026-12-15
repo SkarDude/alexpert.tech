@@ -38,6 +38,7 @@ jobs:
         run: |
           hugo --minify --destination site-output
           python3 scripts/check-site.py site-output
+          printf '%s\n' "$GITHUB_SHA" > site-output/build-sha.txt
 
       - uses: actions/upload-artifact@v4
         with:
@@ -45,3 +46,59 @@ jobs:
           path: site-output/
           if-no-files-found: error
           retention-days: 7
+
+  publish:
+    if: github.ref == 'refs/heads/master' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    concurrency:
+      group: alexpert-tech-production
+      cancel-in-progress: false
+    steps:
+      - name: Check this is still the current source revision
+        id: revision
+        shell: bash
+        run: |
+          current="$(git ls-remote --exit-code https://github.com/SkarDude/alexpert.tech.git refs/heads/master | cut -f1)"
+          if [[ "$current" == "$GITHUB_SHA" ]]; then
+            echo "current=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "Skipping an older build; master has moved."
+          fi
+
+      - uses: actions/download-artifact@v4
+        if: steps.revision.outputs.current == 'true'
+        with:
+          name: alexpert-site
+          path: site-output
+
+      - name: Publish to the existing Pages repository
+        if: steps.revision.outputs.current == 'true'
+        uses: peaceiris/actions-gh-pages@84c30a85c19949d7eee79c4ff27748b70285e453 # v4.1.0
+        with:
+          deploy_key: ${{ secrets.ALEXPERT_PAGES_DEPLOY_KEY }}
+          external_repository: SkarDude/skardude.github.io
+          publish_branch: master
+          publish_dir: ./site-output
+          cname: alexpert.tech
+          keep_files: true
+          user_name: SkarDude
+          user_email: 12519126+SkarDude@users.noreply.github.com
+
+      - name: Verify the built revision is live
+        if: steps.revision.outputs.current == 'true'
+        shell: bash
+        run: |
+          for attempt in {1..25}; do
+            live="$(curl --fail --silent --show-error --max-time 8 \
+              "https://alexpert.tech/build-sha.txt?rev=$GITHUB_SHA&attempt=$attempt" || true)"
+            if [[ "$live" == "$GITHUB_SHA" ]]; then
+              curl --fail --silent --show-error --max-time 10 https://alexpert.tech/ -o /dev/null
+              echo "Verified $GITHUB_SHA on alexpert.tech."
+              exit 0
+            fi
+            sleep 8
+          done
+          echo "::error::GitHub Pages did not serve the expected revision before the verification timeout."
+          exit 1
